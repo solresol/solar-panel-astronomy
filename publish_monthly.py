@@ -23,7 +23,10 @@ def build(output):
       const headers={'Content-Type':file.type,'ETag':file.etag,'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'};
       if (req.headers.get('If-None-Match')===file.etag) return new Response(null,{status:304,headers});
       headers['Content-Length']=String(file.size);
-      return new Response(req.method==='HEAD'?null:Uint8Array.from(atob(file.content),c=>c.charCodeAt(0)),{headers});
+      if (req.method==='HEAD') return new Response(null,{headers});
+      const bytes=atob(file.content), body=new Uint8Array(bytes.length);
+      for(let i=0;i<bytes.length;i++) body[i]=bytes.charCodeAt(i);
+      return new Response(body,{headers});
     }};\n"""
 
 def cf_session(config):
