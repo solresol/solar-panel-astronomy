@@ -12,4 +12,8 @@ stage=$(mktemp -d "$cache/stage.XXXXXXXX")
 trap 'rm -f "$stage/index.html" "$stage/results.json" "$stage/paint-the-sky.png" "$stage/sky-ratio.png" "$stage/lunar-sky.png" "$stage/moon-phase.png"; rmdir "$stage" 2>/dev/null || true' EXIT
 .venv/bin/python monthly_analysis.py --cache "$cache" --output "$stage"
 .venv/bin/python publish_monthly.py --output "$stage" --config "$HOME/.config/solar-panel-astronomy/cloudflare.ini"
+mkdir -p "$cache/history"
+release="$cache/history/$(date -u +%Y-%m-%dT%H%M%SZ).json"
+cp "$stage/results.json" "$release.pending"
+mv "$release.pending" "$release"
 echo "Solar-panel astronomy updated and all public assets verified."

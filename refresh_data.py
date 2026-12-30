@@ -35,8 +35,15 @@ def main():
         old=load(path) if path.exists() else None
         start=max(START,old.ts.max().floor("D")-pd.Timedelta(days=2)) if old is not None else START
         fresh=fetch(c,kind,start,end)
-        if old is not None: fresh=pd.concat([old[old.ts<start],fresh])
         if fresh.empty: raise ValueError(f"{kind} export empty")
+        if old is not None:
+            # Unexpectedly stale/truncated response must not silently discard cached rows.
+            if fresh.ts.max()<old.ts.max():
+                raise ValueError(f"{kind} source went backwards; keeping current cache")
+            old_overlap=old[old.ts>=start]
+            if len(old_overlap)>20 and len(fresh)<.8*len(old_overlap):
+                raise ValueError(f"{kind} overlapping export lost substantial coverage")
+            fresh=pd.concat([old[old.ts<start],fresh])
         save(fresh,path)
     cutoff=load(r).ts.max()
     # Materialized snapshot can be stale; reuse an earlier raw tail, retaining safe overlap.
