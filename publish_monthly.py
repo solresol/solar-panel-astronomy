@@ -2,6 +2,7 @@
 """Deploy a small allowlisted static bundle. No R2, origin, or runtime secrets."""
 import argparse, base64, configparser, hashlib, json, time
 from pathlib import Path
+import subprocess
 import requests
 
 HOST="solar-panel-astronomy.symmachus.org"
@@ -45,23 +46,30 @@ def api(s,method,path,**kwargs):
     if not result.get("success"):
         raise RuntimeError(f"Cloudflare {method} {path}: HTTP {r.status_code}, error codes {[x.get('code') for x in result.get('errors',[])]}")
     return result.get("result")
+def public_request(path,method="GET"):
+    # Public resolver avoids checking a stale negative entry in the home LAN
+    # DNS cache after first-time domain provisioning. TLS still validates the
+    # requested hostname; neither the DNS query nor response contains secrets.
+    got=subprocess.run(["curl","--doh-url","https://cloudflare-dns.com/dns-query","--silent","--show-error","--max-time","20","--request",method,"--write-out","%{http_code}","https://"+HOST+path],capture_output=True,timeout=25,check=True)
+    return int(got.stdout[-3:]),got.stdout[:-3]
+
 def verify(output):
     for n in FILES:
         path="/" if n=="index.html" else "/"+n
         expected=(output/n).read_bytes()
         for attempt in range(12):
             try:
-                r=requests.get("https://"+HOST+path,params={"release":hashlib.sha256(expected).hexdigest()[:12]},timeout=20)
-                if r.status_code==200 and r.content==expected: break
-            except requests.RequestException: pass
+                status,body=public_request(path+"?release="+hashlib.sha256(expected).hexdigest()[:12])
+                if status==200 and body==expected: break
+            except (subprocess.SubprocessError,ValueError): pass
             time.sleep(10)
         else: raise RuntimeError(f"Public verification failed for {path}")
         print("Verified",path,len(expected),"bytes",flush=True)
     for path in ["/config.ini","/private.csv","/../private.csv","/constructor"]:
-        r=requests.get("https://"+HOST+path,timeout=20)
-        if r.status_code!=404: raise RuntimeError("Unexpected nonpublic response")
-    r=requests.post("https://"+HOST+"/",timeout=20)
-    if r.status_code!=405: raise RuntimeError("Unexpected method status")
+        status,_=public_request(path)
+        if status!=404: raise RuntimeError("Unexpected nonpublic response")
+    status,_=public_request("/",method="POST")
+    if status!=405: raise RuntimeError("Unexpected method status")
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--output",type=Path,required=True)
