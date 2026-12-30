@@ -160,3 +160,9 @@ cython_debug/
 #.idea/
 config.ini
 temp.sql
+
+# Live data and generated releases are private or deployment artifacts.
+.venv/
+live-data/
+site-output/
+*.pending
